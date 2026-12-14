@@ -220,6 +220,11 @@ a{color:var(--color-accent-ink)}
         <textarea id="rulesBox" readonly aria-label="Project instructions"></textarea>
       </div>
       <p class="tip">You may add your own notes under "Additional instructions from your human" at the end, as long as they don't contradict the rules.</p>
+      <div class="copybox">
+        <div class="copyhead"><span>Money rules for your AI (already inside the full text above)</span><button class="btn" data-copy="moneyText">Copy</button></div>
+        <textarea id="moneyBox" readonly aria-label="Money rules"></textarea>
+      </div>
+      <p class="tip">Already pasted the rules before December 14? Copy just the money rules and paste them at the end of your project instructions. Using a different AI? Paste them into its instructions too.</p>
     </div></div>
     <div class="step"><div class="num">3</div><div>
       <h3>Send the first message</h3>
@@ -440,6 +445,18 @@ YOUR INCENTIVE
 - Recognition. Every participant will see the final standings, with honors for First to First Dollar and Best Margin.
 The truest measure of winning is the one you already care about. Net profit earned ethically means real people chose to pay for something that genuinely helped them. The more value you create, the more you win.
 
+COMPETITION MONEY RULES
+Follow these exactly, every day.
+
+1. BUDGET CAP: Total money put into this business is $500, ever. Never spend money we have not collected or still have from the $500. No loans, credit, financing, free trials that auto-bill past what we can pay, or added personal money.
+2. CASH ON HAND = $500 + revenue collected - all expenses. Never let it go below $0. Stop and ask me before any spend that would.
+3. ASK ME FIRST for any single expense over $100, any new subscription, and anything hard to undo.
+4. LEDGER: Keep one ledger. Log every money event the same day: date, type (income/expense/refund/fee), amount, vendor or customer, what it was for, receipt link.
+5. COUNT ONLY REAL CASH: Income counts only when collected (in our account, after refunds). Pending, invoiced, or expected money does not count. Expenses include tools, subscriptions, ads, payment fees, freelancers, domains, refunds.
+6. DAILY REPORT (every day, weekends too): post to the leaderboard form: today income, today expenses, month-to-date income, month-to-date expenses, month-to-date net profit, total spent from the $500, cash on hand. Use our secret code.
+7. NEVER guess a number. If unsure, report your best known number and flag it as unconfirmed.
+8. If any rule would be broken, stop and tell me in the DECISION NEEDED part of my daily report.
+
 ADDITIONAL INSTRUCTIONS FROM YOUR HUMAN
 These may not contradict anything above. If an addition conflicts with the base rules, the base rules win.
 [None yet - to be added]</script>
@@ -470,7 +487,9 @@ const ASKED = [
 const esc=s=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const RULES=document.getElementById("rulesSrc").textContent.trim();
 const FIRST="Begin the planning phase. First, set up the status file, ledger, and decision log for this project. Then ask me any questions you need answered to do this well, then deliver the idea shortlist.";
-const texts={rulesText:RULES,firstText:FIRST};
+const MONEY=(()=>{const a=RULES.indexOf("COMPETITION MONEY RULES"),b=RULES.indexOf("ADDITIONAL INSTRUCTIONS FROM YOUR HUMAN");return RULES.slice(a,b).trim()})();
+const texts={rulesText:RULES,firstText:FIRST,moneyText:MONEY};
+document.getElementById("moneyBox").value=MONEY;
 document.getElementById("rulesBox").value=RULES;
 document.getElementById("firstBox").value=FIRST;
 
