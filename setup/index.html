@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Leaderboard setup · First to $5K</title>
+<style>body{margin:0;background:#1f1b17;color:#f6f1e8;font:16px/1.55 system-ui,sans-serif}.w{max-width:860px;margin:0 auto;padding:24px 16px 60px}
+h1{font:900 40px/1 Impact,sans-serif;text-transform:uppercase;margin:0 0 10px}h1 span{color:#f26b1d}
+.bar{display:flex;justify-content:space-between;align-items:center;margin-top:18px}button{background:#f26b1d;color:#1b120b;border:0;border-radius:10px;padding:10px 18px;font:800 16px system-ui;cursor:pointer}
+textarea{width:100%;height:100px;margin-top:8px;background:#15120f;color:#f6f1e8;border:1px solid #433c35;border-radius:10px;padding:10px;font:12px/1.5 ui-monospace,monospace;box-sizing:border-box}
+#st{color:#b9b0a3;font-size:14px;margin-left:10px}</style></head>
+<body><div class="w"><h1>Leaderboard <span>setup</span></h1>
+<p>Organizer only. This is the script that goes into the Google Sheet. Steps are in the Claude project thread.</p>
+<div class="bar"><b>Google Apps Script code</b><span><button id="c">Copy</button><span id="st"></span></span></div>
+<textarea id="t" readonly>Loading…</textarea></div>
+<script>
+const t=document.getElementById('t'),st=document.getElementById('st');
+fetch('apps-script.gs').then(r=>r.text()).then(x=>t.value=x).catch(()=>t.value='Could not load. Open apps-script.gs in this folder instead.');
+t.onclick=()=>t.select();
+document.getElementById('c').onclick=async()=>{t.select();let ok=false;try{ok=document.execCommand('copy')}catch{}if(!ok){try{await navigator.clipboard.writeText(t.value);ok=true}catch{}}st.textContent=ok?'Copied.':'Press Cmd+C';};
+</script></body></html>

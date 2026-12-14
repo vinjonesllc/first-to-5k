@@ -100,6 +100,7 @@ td.pf{font-weight:800;color:var(--good)}td.pf.neg{color:var(--bad)}
   th:nth-child(3),td:nth-child(3),th:nth-child(4),td:nth-child(4){display:none}
 }
 </style>
+<style>.solo .bar,.solo .sample,.solo .help,.solo .panel{display:none!important}.solo body{background:#f1ede6}</style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -126,6 +127,10 @@ td.pf{font-weight:800;color:var(--good)}td.pf.neg{color:var(--bad)}
 import * as THREE from "three";
 import {OrbitControls} from "./vendor/OrbitControls.js";
 import {CSS2DRenderer,CSS2DObject} from "./vendor/CSS2DRenderer.js";
+import {DATA_URL} from "./config.js";
+const Q=new URLSearchParams(location.search);
+const SOLO=Q.has("solo")?Math.max(1,Math.min(15,parseInt(Q.get("solo"))||1)):0;
+if(SOLO)document.documentElement.classList.add("solo");
 
 /* ---------------- DATA ----------------
    Each competitor's AI agent posts these fields. Sample values for now. */
@@ -146,7 +151,21 @@ const SAMPLE=[
  {first:"Quinn",business:"Grant Ready",tagline:"Grant-writing templates for small nonprofits",industry:"education",colors:["#457b9d","#f1faee"],website:null,today:[55,15],week:[350,90],month:[1400,380],description:"Templates and step-by-step guides that help small nonprofits write their first grant applications."},
  {first:"Riley",business:"Cozy Thread",tagline:"Embroidery designs, printed on demand",industry:"ecommerce",colors:["#e63946","#f1c0b9"],website:"https://example.com",today:[120,85],week:[760,520],month:[2600,1790],description:"Original embroidery-style designs on shirts and totes, made to order by a print-on-demand partner."},
  {first:"Sage",business:"Inbox Ops",tagline:"Email automations for small shops",industry:"software",colors:["#06d6a0","#073b4c"],website:null,today:[140,30],week:[700,190],month:[2470,700],description:"Sets up done-for-you email automations (welcome, abandoned cart, review requests) for small online shops."},
-].map((c,i)=>({id:i,updated:"Sample",links:[],...c}));
+].map((c,i)=>({id:i,room:i+1,updated:"Sample",links:[],...c}));
+
+/* turn a posted record into what the 3D office needs */
+const IND_WORDS={software:/\b(app|software|saas|tool|platform|automation|ai assistant|plugin|code|api|chatbot)/i,ecommerce:/\b(shop|store|print[- ]on[- ]demand|merch|etsy|product|apparel|shirt|ecommerce|e-commerce)/i,education:/\b(course|learn|teach|lesson|tutor|class|training|education|guide|template)/i,food:/\b(food|recipe|bak|meal|cook|kitchen|snack|coffee|restaurant)/i,creative:/\b(design|photo|art|illustrat|logo|graphic|video edit|brand)/i,health:/\b(fitness|health|workout|yoga|wellness|nutrition|sleep)/i,pets:/\b(pet|dog|cat|puppy|vet)/i,home:/\b(home|house|garden|plant|clean|organiz|decor|famil)/i,media:/\b(podcast|story|book|newsletter|music|youtube|content|audio|writing)/i};
+function guessIndustry(t){for(const [k,re] of Object.entries(IND_WORDS))if(re.test(t||""))return k;return "services"}
+function colorFor(seed){let h=0;for(const ch of String(seed))h=(h*31+ch.charCodeAt(0))>>>0;return "#"+new THREE.Color().setHSL((h%360)/360,.55,.5).getHexString()}
+function normalize(r){
+  const desc=r.description||"";const c1=/^#[0-9a-f]{6}$/i.test(r.color||"")?r.color:colorFor(r.business||r.first||r.room);
+  return {id:r.room-1,room:r.room,first:r.first||"",business:r.business||"Business name coming",tagline:r.tagline||"",description:desc||"No description yet.",
+    industry:(r.industry||guessIndustry((r.business||"")+" "+desc)),colors:[c1,darken(c1,.55)],website:r.website||null,links:[],
+    today:r.today||[0,0],week:r.week||[0,0],month:r.month||[0,0],total:r.total||[0,0],updated:r.updated||"—"};
+}
+function vacant(room){return {id:room-1,room,vacant:true,first:"Open",business:"Room "+room,tagline:"",description:"",industry:"none",colors:["#c9c2b8","#8a8178"],today:[0,0],week:[0,0],month:[0,0]}}
+function loadBoard(){return new Promise((ok,bad)=>{const cb="__b"+Date.now();const s=document.createElement("script");const t=setTimeout(()=>{bad(new Error("timeout"))},15000);
+  window[cb]=d=>{clearTimeout(t);delete window[cb];s.remove();ok(d)};s.onerror=()=>{clearTimeout(t);bad(new Error("load"))};s.src=DATA_URL+(DATA_URL.includes("?")?"&":"?")+"action=board&callback="+cb;document.head.appendChild(s)})}
 
 const RESOURCES=[
  {id:"rules",title:"The rules",sub:"Full competition rules",color:"#f26b1d",rules:true},
@@ -273,17 +292,17 @@ function buildOffice(c,cx,cz,w,d,rot){
   const gw=(w-1.6)/2;box(gw,2.2,.05,glass,-w/2+gw/2,0,d/2-.03,g);box(gw,2.2,.05,glass,w/2-gw/2,0,d/2-.03,g);
   box(w,.08,.08,"#3a3632",0,2.2,d/2-.03,g);
   const sign=new THREE.Mesh(new THREE.PlaneGeometry(2.6,.8),new THREE.MeshBasicMaterial({map:signTexture(c)}));sign.position.set(0,1.85,-d/2+.13);g.add(sign);
-  desk(g,0,.1,0,lighten(p2||"#c8a27a",.4));
-  (PROPS[c.industry]||PROPS.services)(g,w,d,c);
+  if(!c.vacant){desk(g,0,.1,0,lighten(p2||"#c8a27a",.4));(PROPS[c.industry]||PROPS.services)(g,w,d,c)}
   // progress-to-$5K strip on the floor at the doorway
   const pf=stat(c,"month").pf,frac=Math.max(0,Math.min(1,pf/GOAL));
   box(w-.6,.03,.22,"#3a3632",0,.03,d/2-.35,g).castShadow=false;
   if(frac>0){const f=box((w-.6)*frac,.04,.22,M("#f26b1d",{emissive:"#f26b1d",emissiveIntensity:.35}),-(w-.6)/2+(w-.6)*frac/2,.04,d/2-.35,g);f.castShadow=false}
   // hit box
-  const hit=new THREE.Mesh(new THREE.BoxGeometry(w,2.6,d),new THREE.MeshBasicMaterial({visible:false}));hit.position.y=1.3;hit.userData={type:"office",id:c.id};g.add(hit);pickables.push(hit);
   const lp=new THREE.Vector3(0,3.1,0);
+  if(c.vacant){label(`<i style="background:#bbb"></i>Room ${c.room} <small>open</small>`,"",lp.x,lp.y,lp.z,g);offices[c.id]={group:g,center:new THREE.Vector3(cx,0,cz),rot};return g}
+  const hit=new THREE.Mesh(new THREE.BoxGeometry(w,2.6,d),new THREE.MeshBasicMaterial({visible:false}));hit.position.y=1.3;hit.userData={type:"office",id:c.id};g.add(hit);pickables.push(hit);
   label(`<i style="background:${esc(p1)}"></i>${esc(c.first)} <small>${esc(c.business)}</small> <span class="pf ${pf<0?"neg":""}">${money(pf)}</span>`,"",lp.x,lp.y,lp.z,g,()=>openOffice(c.id));
-  offices[c.id]={group:g,center:new THREE.Vector3(cx,0,cz),rot,hit};
+  offices[c.id]={group:g,center:new THREE.Vector3(cx,0,cz),rot,hit};return g;
 }
 
 /* room slots: 6 back, 6 front, 3 left — all doors face the middle */
@@ -426,12 +445,20 @@ const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let down=null,hovered=nu
 function pick(e){const r=renderer.domElement.getBoundingClientRect();ptr.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ptr,camera);return ray.intersectObjects(pickables,false)[0]?.object}
 renderer.domElement.addEventListener("pointerdown",e=>{down={x:e.clientX,y:e.clientY}});
 renderer.domElement.addEventListener("pointerup",e=>{if(!down)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y);down=null;if(moved>6)return;
-  const o=pick(e);if(!o)return;const u=o.userData;if(u.type==="office")openOffice(u.id);else if(u.type==="resource")openResource(u.id);else if(u.type==="results")openResults()});
+  if(SOLO)return;const o=pick(e);if(!o)return;const u=o.userData;if(u.type==="office")openOffice(u.id);else if(u.type==="resource")openResource(u.id);else if(u.type==="results")openResults()});
 renderer.domElement.addEventListener("pointermove",e=>{if(e.pointerType!=="mouse"||down)return;const o=pick(e);renderer.domElement.style.cursor=o?"pointer":"grab"});
 
 /* ---------------- BUILD ---------------- */
-function build(){
-  DATA.forEach((c,i)=>{const s=slots[i];if(s)buildOffice(c,...s)});
+function roomData(n){return DATA.find(c=>c.room===n)||vacant(n)}
+function disposeOffice(id){const o=offices[id];if(!o)return;o.group.traverse(x=>{if(x.isCSS2DObject)x.element.remove()});scene.remove(o.group);const i=pickables.indexOf(o.hit);if(i>=0)pickables.splice(i,1);delete offices[id]}
+function soloView(n){const o=offices[n-1];const dir=new THREE.Vector3(Math.sin(o.rot),0,Math.cos(o.rot));const tgt=o.center.clone().setY(.6);
+  camera.position.copy(tgt.clone().add(dir.multiplyScalar(10)).add(new THREE.Vector3(3,8,0)));controls.target.copy(tgt);controls.minDistance=5;controls.maxDistance=30;controls.update()}
+async function build(){
+  if(DATA_URL){try{const b=await loadBoard();if(b&&b.ok){DATA=b.competitors.filter(r=>r.room>=1&&r.room<=15).map(normalize);document.querySelector(".sample").remove()}}catch(e){console.warn("Board load failed, showing sample",e)}}
+  if(SOLO){buildOffice(roomData(SOLO),...slots[SOLO-1]);soloView(SOLO);
+    addEventListener("message",e=>{if(e.origin!==location.origin||e.data?.type!=="draft")return;const c={...roomData(SOLO),...normalize({...e.data.data,room:SOLO,today:roomData(SOLO).today,week:roomData(SOLO).week,month:roomData(SOLO).month})};disposeOffice(SOLO-1);buildOffice(c,...slots[SOLO-1])});
+    parent!==window&&parent.postMessage({type:"solo-ready"},location.origin);return}
+  for(let n=1;n<=15;n++)buildOffice(roomData(n),...slots[n-1]);
   buildResources();buildLounge();drawBoard("month");
 }
 document.fonts?.ready.then(()=>{build()})||build();
