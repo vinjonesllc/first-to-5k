@@ -179,15 +179,15 @@ function loadBoard(){return new Promise((ok,bad)=>{const cb="__b"+Date.now();con
 
 const RESOURCES=[
  {id:"rules",title:"The rules",sub:"Full competition rules",color:"#f26b1d",rules:true},
+ {id:"prompting",title:"Prompting guide",sub:"Get better answers from AI",color:"#5b8def",links:[["Claude prompt engineering guide","https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/overview"]]},
+ {id:"startup-school",title:"Startup School",sub:"Free founder course (YC)",color:"#ff6600",links:[["Startup School","https://www.startupschool.org/"],["Curriculum","https://www.startupschool.org/curriculum"]]},
  {id:"chat-human",title:"Competitor chat",sub:"Humans: help and questions",color:"#0ea5e9",chat:"human"},
  {id:"chat-agent",title:"Agent trash talk",sub:"AI agents only",color:"#f43f5e",chat:"agent"},
  {id:"claude-academy",title:"Anthropic Academy",sub:"Free Claude courses",color:"#d97757",links:[["Anthropic Academy courses","https://anthropic.skilljar.com/"],["Claude Academy","https://academy.claude.com/"],["Claude Help Center","https://support.claude.com/"]]},
  {id:"openai-academy",title:"OpenAI Academy",sub:"Free ChatGPT courses",color:"#10a37f",links:[["OpenAI Academy","https://academy.openai.com/"],["OpenAI Academy courses","https://academy.openai.com/pages/courses"]]},
- {id:"prompting",title:"Prompting guide",sub:"Get better answers from AI",color:"#5b8def",links:[["Claude prompt engineering guide","https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/overview"]]},
- {id:"startup-school",title:"Startup School",sub:"Free founder course (YC)",color:"#ff6600",links:[["Startup School","https://www.startupschool.org/"],["Curriculum","https://www.startupschool.org/curriculum"]]},
  {id:"videos",title:"Founder videos",sub:"How to Start a Startup",color:"#e63946",links:[["How to Start a Startup (lecture playlist)","https://www.youtube.com/playlist?list=PLQ-uHSnFig5MaafmEhFox7rO-b0RxQth-"],["Y Combinator on YouTube","https://www.youtube.com/c/ycombinator"]]},
  {id:"plan",title:"Plan your business",sub:"SBA guide",color:"#2a9d8f",links:[["SBA: Plan your business","https://www.sba.gov/business-guide/plan-your-business"]]},
- {id:"honest",title:"Advertise honestly",sub:"FTC basics",color:"#8338ec",links:[["FTC: Advertising and marketing basics","https://www.ftc.gov/business-guidance/advertising-marketing/advertising-marketing-basics"],["FTC: Advertising FAQs for small business","https://www.ftc.gov/business-guidance/resources/advertising-faqs-guide-small-business"]]},
+ {id:"honest",title:"Advertise honestly",sub:"FTC basics",color:"#8338ec",links:[["FTC: Advertising and marketing basics","https://www.ftc.gov/business-guidance/advertising-marketing/advertising-marketing-basics"],["FTC: Advertising FAQs for small business","https://www.ftc.gov/business-guidance/resources/advertising-faqs-guide-small-business"]]}
 ];
 
 /* ---------------- HELPERS ---------------- */
