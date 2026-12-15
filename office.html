@@ -404,23 +404,49 @@ function buildResources(){
 /* ---------------- SOUND (made in code, no files) ---------------- */
 let AC=null,master=null,cityGain=null,SOUND=(()=>{try{return localStorage.getItem("ft5k_sound")!=="off"}catch{return true}})();
 function startAudio(){if(SOLO||AC||!SOUND)return;const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
-  try{AC=new C();master=AC.createGain();master.gain.value=1;master.connect(AC.destination);
-    // city rumble: brown noise, low-passed
-    const len=AC.sampleRate*4,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);let last=0;
-    for(let i=0;i<len;i++){last=(last+.02*(Math.random()*2-1))/1.02;d[i]=last*3.5}
-    const src=AC.createBufferSource();src.buffer=buf;src.loop=true;const lp=AC.createBiquadFilter();lp.type="lowpass";lp.frequency.value=420;
-    cityGain=AC.createGain();cityGain.gain.value=.05;src.connect(lp).connect(cityGain).connect(master);src.start();
-    const nb=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
-    const car=()=>{if(!AC)return;const t=AC.currentTime,dur=2.5+Math.random()*2.5,s=AC.createBufferSource();s.buffer=nb;s.loop=true;
-      const bp=AC.createBiquadFilter();bp.type="bandpass";bp.Q.value=.8;bp.frequency.setValueAtTime(300,t);bp.frequency.linearRampToValueAtTime(700,t+dur/2);bp.frequency.linearRampToValueAtTime(260,t+dur);
-      const g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.035+Math.random()*.03,t+dur/2);g.gain.linearRampToValueAtTime(0,t+dur);
-      s.connect(bp).connect(g).connect(master);s.start(t);s.stop(t+dur+.1);setTimeout(car,3000+Math.random()*7000)};
-    setTimeout(car,1500)}catch(e){console.warn("audio",e);AC=null}}
+  try{AC=new C();master=AC.createGain();master.gain.value=.9;
+    const comp=AC.createDynamicsCompressor();master.connect(comp).connect(AC.destination);
+    const R=(a,b)=>a+Math.random()*(b-a);
+    const pan=v=>{if(AC.createStereoPanner){const p=AC.createStereoPanner();p.pan.value=v;return p}return AC.createGain()};
+    // pink noise buffer (steady, no swells) for traffic hiss and tires
+    const len=AC.sampleRate*6,nb=AC.createBuffer(2,len,AC.sampleRate);
+    for(let ch=0;ch<2;ch++){const d=nb.getChannelData(ch);let b0=0,b1=0,b2=0;for(let i=0;i<len;i++){const w=Math.random()*2-1;b0=.99765*b0+w*.099046;b1=.963*b1+w*.2965164;b2=.57*b2+w*1.0526913;d[i]=(b0+b1+b2+w*.1848)*.12}}
+    const noise=()=>{const s=AC.createBufferSource();s.buffer=nb;s.loop=true;s.loopStart=R(0,3);return s};
+    // 1. distant traffic bed: steady low band of noise + faint low engine hum
+    const bed=noise(),bl=AC.createBiquadFilter(),bh=AC.createBiquadFilter();bl.type="lowpass";bl.frequency.value=900;bh.type="highpass";bh.frequency.value=120;
+    cityGain=AC.createGain();cityGain.gain.value=.22;bed.connect(bh).connect(bl).connect(cityGain).connect(master);bed.start(0,R(0,5));
+    const hum=AC.createGain();hum.gain.value=.012;const hl=AC.createBiquadFilter();hl.type="lowpass";hl.frequency.value=160;hl.connect(hum).connect(master);
+    [55,61.7,73.4,82.4].forEach(f=>{const o=AC.createOscillator();o.type="sawtooth";o.frequency.value=f;o.detune.value=R(-20,20);o.connect(hl);o.start()});
+    // 2. cars passing: engine buzz + tire noise, panned across, slight pitch drop
+    const car=()=>{if(!AC)return;if(AC.state==="running"){const t=AC.currentTime,dur=R(2.2,4.5),dir=Math.random()<.5?-1:1,peak=R(.05,.13),f0=R(70,120);
+      const g=AC.createGain(),p=pan(-dir*.9);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+dur*.5);g.gain.linearRampToValueAtTime(0,t+dur);
+      if(p.pan)p.pan.linearRampToValueAtTime(dir*.9,t+dur);g.connect(p).connect(master);
+      const tire=noise(),tf=AC.createBiquadFilter();tf.type="bandpass";tf.Q.value=.6;tf.frequency.setValueAtTime(700,t);tf.frequency.linearRampToValueAtTime(1300,t+dur*.5);tf.frequency.linearRampToValueAtTime(600,t+dur);
+      tire.connect(tf).connect(g);tire.start(t,R(0,4));tire.stop(t+dur+.1);
+      const eng=AC.createOscillator(),el=AC.createBiquadFilter(),eg=AC.createGain();eng.type="sawtooth";el.type="lowpass";el.frequency.value=350;eg.gain.value=.35;
+      eng.frequency.setValueAtTime(f0*1.06,t);eng.frequency.linearRampToValueAtTime(f0,t+dur*.5);eng.frequency.linearRampToValueAtTime(f0*.9,t+dur);
+      eng.connect(el).connect(eg).connect(g);eng.start(t);eng.stop(t+dur+.1)}
+      setTimeout(car,R(1200,5000))};
+    // 3. random honks: two-tone car horn, sometimes a double tap, near or far
+    const honk=()=>{if(!AC)return;if(AC.state==="running"){const far=Math.random()<.6,vol=far?R(.015,.03):R(.04,.06),p=pan(R(-.8,.8));p.connect(master);
+      const base=R(340,430),taps=Math.random()<.4?2:1;let t=AC.currentTime;
+      for(let k=0;k<taps;k++){const dur=taps>1?R(.12,.2):R(.25,.6),g=AC.createGain(),lp=AC.createBiquadFilter();lp.type="lowpass";lp.frequency.value=far?1400:2600;
+        g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.015);g.gain.setValueAtTime(vol,t+dur-.03);g.gain.linearRampToValueAtTime(0,t+dur);g.connect(lp).connect(p);
+        [base,base*1.26].forEach(f=>{const o=AC.createOscillator();o.type="square";o.frequency.value=f;o.connect(g);o.start(t);o.stop(t+dur+.02)});t+=dur+R(.08,.15)}}
+      setTimeout(honk,R(7000,22000))};
+    // 4. distant siren now and then: rising and falling wail, fades in and out
+    const siren=()=>{if(!AC)return;if(AC.state==="running"){const t=AC.currentTime,dur=R(9,14),o=AC.createOscillator(),g=AC.createGain(),lp=AC.createBiquadFilter(),p=pan(R(-.7,.7));
+      o.type="triangle";lp.type="lowpass";lp.frequency.value=1800;const lfo=AC.createOscillator(),lg=AC.createGain();
+      if(Math.random()<.5){lfo.type="sine";lfo.frequency.value=R(.22,.3);lg.gain.value=320;o.frequency.value=950}else{lfo.type="square";lfo.frequency.value=R(1.1,1.5);lg.gain.value=170;o.frequency.value=900}
+      lfo.connect(lg).connect(o.frequency);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.022,t+dur*.45);g.gain.linearRampToValueAtTime(0,t+dur);
+      o.connect(lp).connect(g).connect(p).connect(master);o.start(t);lfo.start(t);o.stop(t+dur);lfo.stop(t+dur)}
+      setTimeout(siren,R(60000,140000))};
+    setTimeout(car,800);setTimeout(honk,R(4000,9000));setTimeout(siren,R(20000,40000))}catch(e){console.warn("audio",e);AC=null}}
 function tick(){if(!AC||!SOUND||AC.state!=="running")return;const t=AC.currentTime;
-  const dist=camera.position.distanceTo(new THREE.Vector3(SCREEN.x,3,SCREEN.z));const vol=Math.max(.04,Math.min(.35,6/dist));
-  const o=AC.createOscillator(),g=AC.createGain(),hp=AC.createBiquadFilter();hp.type="highpass";hp.frequency.value=1200;
-  o.type="square";o.frequency.setValueAtTime(2400,t);o.frequency.exponentialRampToValueAtTime(900,t+.03);
-  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+.05);o.connect(hp).connect(g).connect(master);o.start(t);o.stop(t+.06)}
+  const dist=camera.position.distanceTo(new THREE.Vector3(SCREEN.x,3,SCREEN.z));const vol=Math.max(.008,Math.min(.06,1.2/dist));
+  const o=AC.createOscillator(),g=AC.createGain(),bp=AC.createBiquadFilter();bp.type="bandpass";bp.frequency.value=2200;bp.Q.value=4;
+  o.type="sine";o.frequency.setValueAtTime(2200,t);o.frequency.exponentialRampToValueAtTime(1400,t+.015);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+.025);o.connect(bp).connect(g).connect(master);o.start(t);o.stop(t+.03)}
 function setSound(on){SOUND=on;try{localStorage.setItem("ft5k_sound",on?"on":"off")}catch{}
   const b=document.getElementById("bSound");if(b)b.textContent=on?"🔊 Sound":"🔇 Sound";
   if(on){startAudio();AC&&AC.resume()}else if(AC)AC.suspend()}
