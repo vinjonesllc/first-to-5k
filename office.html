@@ -59,6 +59,7 @@ body.far .lbl small,body.far .lbl .pf{display:none}body.far .lbl{font-size:11px;
 .pb{padding:14px 18px 20px;overflow-y:auto;flex:1}
 .pb h3{font:800 18px var(--display);text-transform:uppercase;letter-spacing:.03em;margin:18px 0 8px;color:var(--mute)}
 .pb p{margin:0 0 10px}
+.cd{font:600 20px/1.3 var(--display);margin:4px 0 6px}.cd b{color:var(--accent);font-size:30px}
 .tabs{display:flex;gap:4px;background:var(--night-2);border-radius:10px;padding:4px}
 .tabs button{flex:1;background:none;border:0;color:var(--mute);padding:8px 6px;border-radius:7px;font:800 15px var(--display);text-transform:uppercase}
 .tabs button[aria-selected=true]{background:var(--accent);color:#1b120b}
@@ -117,6 +118,7 @@ td.pf{font-weight:800;color:var(--good)}td.pf.neg{color:var(--bad)}
     <a class="btn hide" id="bMine" href="#">My office</a>
     <button class="btn acc" id="bResults">Results</button>
     <button class="btn" id="bRes">Resources</button>
+    <button class="btn" id="bSound" title="Sound on or off">🔇 Sound</button>
     <button class="btn" id="bReset" title="Reset view">⟲</button>
   </nav>
 </header>
@@ -399,12 +401,64 @@ function buildResources(){
   plant(scene,-19,-13);plant(scene,10.5,-13);plant(scene,-19,13);plant(scene,10.5,13);
 }
 
+/* ---------------- SOUND (made in code, no files) ---------------- */
+let AC=null,master=null,cityGain=null,SOUND=(()=>{try{return localStorage.getItem("ft5k_sound")!=="off"}catch{return true}})();
+function startAudio(){if(SOLO||AC||!SOUND)return;const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+  try{AC=new C();master=AC.createGain();master.gain.value=1;master.connect(AC.destination);
+    // city rumble: brown noise, low-passed
+    const len=AC.sampleRate*4,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);let last=0;
+    for(let i=0;i<len;i++){last=(last+.02*(Math.random()*2-1))/1.02;d[i]=last*3.5}
+    const src=AC.createBufferSource();src.buffer=buf;src.loop=true;const lp=AC.createBiquadFilter();lp.type="lowpass";lp.frequency.value=420;
+    cityGain=AC.createGain();cityGain.gain.value=.05;src.connect(lp).connect(cityGain).connect(master);src.start();
+    const nb=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+    const car=()=>{if(!AC)return;const t=AC.currentTime,dur=2.5+Math.random()*2.5,s=AC.createBufferSource();s.buffer=nb;s.loop=true;
+      const bp=AC.createBiquadFilter();bp.type="bandpass";bp.Q.value=.8;bp.frequency.setValueAtTime(300,t);bp.frequency.linearRampToValueAtTime(700,t+dur/2);bp.frequency.linearRampToValueAtTime(260,t+dur);
+      const g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.035+Math.random()*.03,t+dur/2);g.gain.linearRampToValueAtTime(0,t+dur);
+      s.connect(bp).connect(g).connect(master);s.start(t);s.stop(t+dur+.1);setTimeout(car,3000+Math.random()*7000)};
+    setTimeout(car,1500)}catch(e){console.warn("audio",e);AC=null}}
+function tick(){if(!AC||!SOUND||AC.state!=="running")return;const t=AC.currentTime;
+  const dist=camera.position.distanceTo(new THREE.Vector3(SCREEN.x,3,SCREEN.z));const vol=Math.max(.04,Math.min(.35,6/dist));
+  const o=AC.createOscillator(),g=AC.createGain(),hp=AC.createBiquadFilter();hp.type="highpass";hp.frequency.value=1200;
+  o.type="square";o.frequency.setValueAtTime(2400,t);o.frequency.exponentialRampToValueAtTime(900,t+.03);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+.05);o.connect(hp).connect(g).connect(master);o.start(t);o.stop(t+.06)}
+function setSound(on){SOUND=on;try{localStorage.setItem("ft5k_sound",on?"on":"off")}catch{}
+  const b=document.getElementById("bSound");if(b)b.textContent=on?"🔊 Sound":"🔇 Sound";
+  if(on){startAudio();AC&&AC.resume()}else if(AC)AC.suspend()}
+if(SOLO)document.getElementById("bSound")?.remove();
+else{document.getElementById("bSound").onclick=e=>{e.stopPropagation();setSound(!(SOUND&&AC&&AC.state==="running"))};
+  const first=e=>{if(e.target?.closest?.("#bSound"))return;removeEventListener("pointerdown",first);removeEventListener("keydown",first);if(SOUND)setSound(true)};addEventListener("pointerdown",first);addEventListener("keydown",first)}
+
 /* ---------------- SCOREBOARD LOUNGE ---------------- */
 let boardTex,boardCanvas;const SCREEN={x:26.6,z:-3.5,rot:-Math.PI/2+.5};
+/* Stages: countdown until start, "waiting" until the first weekly report, then live leaderboard. ?now=2027-01-05 previews a date. */
+const START=new Date("2027-01-04T00:00:00-08:00"),FIRST_REPORT=new Date("2027-01-11T00:00:00-08:00");
+const NOW_OFFSET=(()=>{const v=Q.get("now");if(!v)return 0;const d=new Date(/T/.test(v)?v:v+"T09:00:00-08:00");return isNaN(d)?0:d-Date.now()})();
+const nowT=()=>new Date(Date.now()+NOW_OFFSET);
+function boardStage(){const t=nowT();return t<START?"countdown":t<FIRST_REPORT?"waiting":"live"}
+function cdParts(){let ms=Math.max(0,START-nowT());const d=Math.floor(ms/864e5);ms-=d*864e5;const h=Math.floor(ms/36e5);ms-=h*36e5;const m=Math.floor(ms/6e4);ms-=m*6e4;return {d,h,m,s:Math.floor(ms/1e3)}}
+const pad=n=>String(n).padStart(2,"0");
+function boardHeader(x){x.fillStyle="#1f1b17";x.fillRect(0,0,boardCanvas.width,boardCanvas.height);
+  x.fillStyle="#f26b1d";x.font="900 64px 'Big Shoulders Display', Impact, sans-serif";x.textBaseline="top";x.textAlign="left";x.fillText("FIRST TO $5K",36,26)}
+function drawCountdown(x,W,H){boardHeader(x);const p=cdParts();
+  x.textAlign="center";x.fillStyle="#b9b0a3";x.font="600 34px Archivo, sans-serif";x.fillText("THE COMPETITION STARTS IN",W/2,150);
+  const cells=[[p.d,"DAYS"],[p.h,"HOURS"],[p.m,"MINUTES"],[p.s,"SECONDS"]],cw=220,x0=W/2-cw*2;
+  cells.forEach(([v,l],i)=>{const cx=x0+cw*i+cw/2;x.fillStyle="#2b2621";x.fillRect(cx-96,215,192,190);
+    x.fillStyle=i===3?"#f26b1d":"#f6f1e8";x.font="900 140px 'Big Shoulders Display', Impact, sans-serif";x.fillText(i?pad(v):String(v),cx,232);
+    x.fillStyle="#8a8178";x.font="700 22px Archivo, sans-serif";x.fillText(l,cx,420)});
+  x.fillStyle="#f6f1e8";x.font="700 34px Archivo, sans-serif";x.fillText("Monday, January 4, 2027",W/2,500);
+  x.fillStyle="#8a8178";x.font="400 24px Archivo, sans-serif";x.fillText("Everyone starts at $0. The leaderboard opens after the first week's reports.",W/2,560);x.textAlign="left"}
+function drawWaiting(x,W,H){boardHeader(x);const day=Math.floor((nowT()-START)/864e5)+1;
+  x.textAlign="center";x.fillStyle="#4ade80";x.font="700 34px Archivo, sans-serif";x.fillText("THE COMPETITION IS LIVE · DAY "+day,W/2,170);
+  x.fillStyle="#f6f1e8";x.font="900 110px 'Big Shoulders Display', Impact, sans-serif";x.fillText("WAITING ON",W/2,240);x.fillText("FIRST REPORT",W/2,350);
+  x.fillStyle="#b9b0a3";x.font="600 30px Archivo, sans-serif";x.fillText("Leaderboard opens Monday, January 11",W/2,500);
+  x.fillStyle="#8a8178";x.font="400 24px Archivo, sans-serif";x.fillText("Everyone started at $0.",W/2,550);x.textAlign="left"}
+let lastStage="";
+setInterval(()=>{if(!boardCanvas)return;const st=boardStage();if(st!=="live"||lastStage!=="live")drawBoard(curPeriod);if(st!==lastStage&&lastStage&&panel.classList.contains("open")&&pHead.textContent.includes("Results"))openResults();lastStage=st;if(st==="countdown")tick()},1000);
 function drawBoard(period="month"){
-  const x=boardCanvas.getContext("2d"),W=boardCanvas.width,H=boardCanvas.height;
-  x.fillStyle="#1f1b17";x.fillRect(0,0,W,H);
-  x.fillStyle="#f26b1d";x.font="900 64px 'Big Shoulders Display', Impact, sans-serif";x.textBaseline="top";x.fillText("FIRST TO $5K",36,26);
+  const x=boardCanvas.getContext("2d"),W=boardCanvas.width,H=boardCanvas.height;const st=boardStage();
+  if(st==="countdown"){drawCountdown(x,W,H);boardTex.needsUpdate=true;return}
+  if(st==="waiting"){drawWaiting(x,W,H);boardTex.needsUpdate=true;return}
+  boardHeader(x);
   x.fillStyle="#b9b0a3";x.font="600 28px Archivo, sans-serif";x.fillText(PERIODS[period].toUpperCase()+" · NET PROFIT",40,100);
   const rows=[...DATA].sort((a,b)=>stat(b,period).pf-stat(a,period).pf).slice(0,8);
   rows.forEach((c,i)=>{const y=150+i*58;const s=stat(c,period);
@@ -477,6 +531,14 @@ function openResults(){
   const right=new THREE.Vector3(-n.z,0,n.x).multiplyScalar(-1);
   const tgt=c.clone();if(MOBILE)tgt.y-=3.2;else tgt.add(right.clone().multiplyScalar(4.2));
   flyTo(c.clone().add(n.clone().multiplyScalar(MOBILE?27:15)).setY(MOBILE?7:5),tgt);
+  const st=boardStage();
+  if(st!=="live"){drawBoard(curPeriod);const p=cdParts();
+    const msg=st==="countdown"?`<div class="cd"><b>${p.d}</b> days <b>${p.h}</b> hours <b>${p.m}</b> minutes</div><p>The competition starts Monday, January 4, 2027. Everyone starts at $0.</p>`
+      :`<div class="cd"><b>Waiting on first report</b></div><p>The competition is live. Places show after the first week's reports, starting Monday, January 11.</p>`;
+    const rows=[...DATA].sort((a,b)=>a.room-b.room);
+    showPanel(`<div class="kicker">Scoreboard lounge</div><h2>Results</h2><p class="tag">Net profit = cash collected minus all expenses. First to $5,000 in one month wins.</p>`,
+      `${msg}<h3>Competitors</h3><table><tbody>${rows.map(c=>`<tr class="row" data-id="${c.id}"><td><span class="who">${esc(c.first)}</span><span class="biz">${esc(c.business)}</span></td>${st==="countdown"?`<td class="pf">$0</td>`:""}</tr>`).join("")}</tbody></table><div class="meta">Tap a row to visit that office.</div>`);
+    pBody.querySelectorAll("tr.row").forEach(r=>r.onclick=()=>openOffice(+r.dataset.id));return}
   const render=p=>{curPeriod=p;drawBoard(p);
     const rows=[...DATA].sort((a,b)=>stat(b,p).pf-stat(a,p).pf);
     showPanel(`<div class="kicker">Scoreboard lounge</div><h2>Results</h2><p class="tag">Net profit = cash collected minus all expenses. First to $5,000 in one month wins.</p>`,
