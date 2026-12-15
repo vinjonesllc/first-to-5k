@@ -154,7 +154,7 @@ async function init(){
   if(demo){me={room:1,first:"",business:"",website:"",description:"",tagline:"",industry:"",color:"",recent:[]};$("#demo").classList.remove("hide")}
   else{try{const r=await api({action:"me",code});if(!r.ok)throw new Error(r.error);me=r.me}catch(e){$("#bad").classList.remove("hide");$("#bad p").textContent=e.message;return}}
   $("#main").classList.remove("hide");
-  if(!demo){try{localStorage.setItem("ft5k_code",code)}catch{}}
+  if(!demo){try{localStorage.setItem("ft5k_code",code);localStorage.setItem("ft5k_room",String(me.room))}catch{}}
   $("#title").textContent=me.first?`${me.first}'s office`:`Room ${me.room}`;
   for(const k of ["first","business","website","description","tagline","industry"])f[k].value=me[k]||"";
   if(me.color){f.colorpick.value=me.color;f.colormode.value="pick"}
