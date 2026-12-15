@@ -8,7 +8,9 @@ export function buildTown(THREE, scene, opts = {}) {
   const pick = a => a[Math.floor(rnd() * a.length)];
   const town = new THREE.Group(); town.name = "town"; scene.add(town);
   const mats = {};
-  const L = (color, extra) => { const k = color + (extra ? "x" : ""); return mats[k] || (mats[k] = new THREE.MeshLambertMaterial({ color, ...(extra || {}) })) };
+  const OP = opts.opacity ?? .5; // MC 2026-12-15: town at 50% opacity
+  const fade = { transparent: OP < 1, opacity: OP };
+  const L = (color, extra) => { const k = color + (extra ? JSON.stringify(extra) : ""); return mats[k] || (mats[k] = new THREE.MeshLambertMaterial({ color, ...fade, ...(extra || {}) })) };
   const tmp = new THREE.Object3D(), col = new THREE.Color();
 
   /* generic instanced batch: push {x,y,z,sx,sy,sz,ry,c} then flush */
@@ -143,12 +145,17 @@ export function buildTown(THREE, scene, opts = {}) {
   /* towers: window texture, tinted per building */
   const cv = document.createElement("canvas"); cv.width = cv.height = 64; const g = cv.getContext("2d");
   g.fillStyle = "#ffffff"; g.fillRect(0, 0, 64, 64); g.fillStyle = "#5d7d99"; g.fillRect(10, 14, 44, 30); g.fillStyle = "#8fb0c9"; g.fillRect(10, 14, 44, 8);
+  const cv2 = document.createElement("canvas"); cv2.width = cv2.height = 64; const g2 = cv2.getContext("2d");
+  g2.fillStyle = "#000000"; g2.fillRect(0, 0, 64, 64); g2.fillStyle = "#ffffff"; g2.fillRect(10, 14, 44, 30);
+  const glowTex = new THREE.CanvasTexture(cv2); glowTex.wrapS = glowTex.wrapT = THREE.RepeatWrapping;
+  const wallMats = [];
   const winTex = new THREE.CanvasTexture(cv); winTex.wrapS = winTex.wrapT = THREE.RepeatWrapping; winTex.colorSpace = THREE.SRGBColorSpace;
   const byH = {};
   towers.forEach(t => (byH[t.sy] = byH[t.sy] || []).push(t));
   for (const [h, list] of Object.entries(byH)) {
     const tex = winTex.clone(); tex.needsUpdate = true; tex.repeat.set(3, Math.max(1, Math.round(h / 3)));
-    const wall = new THREE.MeshLambertMaterial({ map: tex });
+    const gt = glowTex.clone(); gt.needsUpdate = true; gt.repeat.copy(tex.repeat);
+    const wall = new THREE.MeshLambertMaterial({ map: tex, emissiveMap: gt, emissive: "#ffcf7a", emissiveIntensity: 0, ...fade }); wallMats.push(wall);
     batch(unitBox, [wall, wall, L("#7d7f84"), L("#7d7f84"), wall, wall], list);
     // rooftop boxes (AC units / stair huts)
     batch(unitBox, L("#9a9ca1"), list.filter(() => rnd() < .6).map(t => ({ x: t.x + (rnd() - .5) * t.sx * .4, y: t.y + t.sy, z: t.z + (rnd() - .5) * t.sz * .4, sx: 1.6, sy: 1, sz: 1.6 })));
@@ -161,7 +168,8 @@ export function buildTown(THREE, scene, opts = {}) {
   const pineGeo = new THREE.ConeGeometry(.5, 1, 7); pineGeo.translate(0, .5, 0);
   batch(pineGeo, L("#ffffff", { flatShading: true }), pines);
   batch(unitBox, L("#3b3d42"), lamps);
-  batch(unitBox, L("#fff3c4", { emissive: "#ffe9a0", emissiveIntensity: .8 }), bulbs);
+  const bulbMat = L("#fff3c4", { emissive: "#ffe9a0", emissiveIntensity: .8 });
+  batch(unitBox, bulbMat, bulbs);
 
   /* ---- cars ---- */
   const bodyGeo = new THREE.BoxGeometry(3.4, .8, 1.7); bodyGeo.translate(0, .55, 0);
@@ -190,7 +198,9 @@ export function buildTown(THREE, scene, opts = {}) {
   town.add(body, cab);
 
   let last = performance.now();
-  return function tick() {
+  tick.setNight = night => { wallMats.forEach(m => m.emissiveIntensity = night ? .9 : 0); bulbMat.emissiveIntensity = night ? 2 : .8 };
+  return tick;
+  function tick() {
     const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;
     moving.forEach((c, i) => { c.s += c.dir * c.speed * dt; if (c.s > EDGE) c.s = -EDGE; else if (c.s < -EDGE) c.s = EDGE; setCar(i, c) });
     body.instanceMatrix.needsUpdate = cab.instanceMatrix.needsUpdate = true;
