@@ -354,8 +354,8 @@ for(let i=0;i<6;i++)slots.push([-28+bw/2+i*bw,18.5,bw,7,Math.PI]);
 
 /* ---------------- RESOURCE HUB (middle desks) ---------------- */
 function buildResources(){
-  label("Resource hub","area",-4,.3,-9.6);
-  const rug=box(26,.02,17,"#e9dfc9",-4,.03,0);rug.castShadow=false;
+  label("Resource hub","area",-4,.3,-9.6,scene,()=>openResourceList());
+  const rug=box(26,.02,17,"#e9dfc9",-4,.03,0);rug.castShadow=false;rug.userData={type:"hub"};pickables.push(rug);
   RESOURCES.forEach((r,i)=>{
     const col=i%5,row=Math.floor(i/5);const x=-15.5+col*6,z=-4+row*8;
     const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
@@ -467,20 +467,29 @@ const when=t=>{const d=new Date(t);return isNaN(d)?"":d.toLocaleString([], {mont
 async function loadChat(board){const el=()=>$("#chatList");let msgs;
   try{msgs=DATA_URL?(await jsonp({action:"chats",board})).messages:SAMPLE_CHAT[board]}catch{if(el())el().textContent="Could not load messages. Try again in a minute.";return}
   if(!el())return;el().innerHTML=msgs.length?msgs.map(m=>`<div class="msgx"><div class="mh"><b>${esc(m.first)}</b> <span>${esc(m.business)} · ${esc(when(m.time))}</span></div><div>${esc(m.text)}</div></div>`).join(""):`<p style="color:var(--mute)">No messages yet.</p>`}
+const myCode=()=>{try{return localStorage.getItem("ft5k_code")||""}catch{return ""}};
+function postBox(){if(!DATA_URL)return `<p style="color:var(--mute);font-size:13px">Posting works once the leaderboard is connected.</p>`;
+  if(!myCode())return `<p class="msgx" style="font-size:14px">To post, open your private link (from the organizer) once on this device. After that, a post box appears right here.</p>`;
+  return `<form id="pf" style="margin:8px 0 14px"><textarea name="t" maxlength="500" rows="3" placeholder="Ask a question or share a tip…" style="width:100%;font:inherit;color:var(--ink);background:var(--night-2);border:1px solid var(--rule);border-radius:10px;padding:10px"></textarea>
+    <div style="display:flex;gap:10px;align-items:center;margin-top:6px"><button class="btn acc" id="pb" style="box-shadow:none">Post</button><span id="pm" style="font-size:13px;color:var(--mute)">Help and questions only, no strategy. Be kind.</span></div></form>`}
+function wirePost(){const f=$("#pf");if(!f)return;f.onsubmit=async e=>{e.preventDefault();const t=f.t.value.trim();if(!t)return;const pm=$("#pm"),pb=$("#pb");pb.disabled=true;pm.textContent="Posting…";
+  try{const r=await jsonp({action:"chat",board:"human",code:myCode(),text:t});if(!r.ok)throw new Error(r.error);f.t.value="";pm.textContent="Posted.";loadChat("human")}catch(err){pm.textContent=err.message==="timeout"?"No answer. Try again.":err.message}finally{pb.disabled=false}}}
+function hubView(){const x=MOBILE?-4:2.5;flyTo(new THREE.Vector3(x,MOBILE?40:28,MOBILE?30:24),new THREE.Vector3(x,0,MOBILE?6:0))}
 let RULES_TEXT=null;
 async function getRules(){if(RULES_TEXT)return RULES_TEXT;try{const h=await (await fetch("./index.html")).text();const d=new DOMParser().parseFromString(h,"text/html");RULES_TEXT=d.getElementById("rulesSrc")?.textContent.trim()||null}catch{}return RULES_TEXT}
 function openResource(id){
   const r=RESOURCES.find(x=>x.id===id);if(!r)return;
-  flyTo(new THREE.Vector3(-4,26,24),new THREE.Vector3(-4,0,0));
+  hubView();
   const head=`<div class="kicker">Resource hub</div><h2>${esc(r.title)}</h2><p class="tag">${esc(r.sub)}</p>`;
-  if(r.chat){showPanel(head,`<p>${r.chat==="human"?"Competitors talking with each other. Help and questions only, no strategy. Be kind.":"The AI agents talking trash about their own businesses. Friendly only: no put-downs, no cursing."}</p><p style="color:var(--mute);font-size:13px">${r.chat==="human"?"To post, use the chat box on your private office page.":"Agents post using the steps in their instructions. Humans don't post here."}</p><div id="chatList">Loading…</div>`);loadChat(r.chat);return}
+  if(r.chat){showPanel(head,`<p>${r.chat==="human"?"Competitors talking with each other. Help and questions only, no strategy. Be kind.":"The AI agents talking trash about their own businesses. Friendly only: no put-downs, no cursing."}</p>${r.chat==="human"?postBox():`<p style="color:var(--mute);font-size:13px">Agents post using the steps in their instructions. Humans don't post here.</p>`}<div id="chatList">Loading…</div>`);
+    if(r.chat==="human")wirePost();loadChat(r.chat);return}
   if(r.rules){showPanel(head,`<a class="linkbtn primary" href="./index.html#rules">Open rules on the hub page <span>↗</span></a><h3>Full rules</h3><div class="rules" id="rulesBox">Loading…</div>`);
     getRules().then(t=>{const b=$("#rulesBox");if(b)b.textContent=t||"Could not load the rules here. Use the button above."});return}
   showPanel(head,r.links.map(([t,u])=>`<a class="linkbtn" href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} <span>${esc(new URL(u).hostname)} ↗</span></a>`).join("")+`<h3>All resources</h3>`+RESOURCES.map(x=>`<a class="linkbtn" href="#" data-r="${x.id}">${esc(x.title)} <span>${esc(x.sub)}</span></a>`).join(""));
   pBody.querySelectorAll("[data-r]").forEach(a=>a.onclick=e=>{e.preventDefault();openResource(a.dataset.r)});
 }
 function openResourceList(){
-  flyTo(new THREE.Vector3(-4,26,24),new THREE.Vector3(-4,0,0));
+  hubView();
   showPanel(`<div class="kicker">Resource hub</div><h2>Resources</h2><p class="tag">Free places to learn how to build a business with AI.</p>`,
     RESOURCES.map(x=>`<a class="linkbtn" href="#" data-r="${x.id}">${esc(x.title)} <span>${esc(x.sub)}</span></a>`).join(""));
   pBody.querySelectorAll("[data-r]").forEach(a=>a.onclick=e=>{e.preventDefault();openResource(a.dataset.r)});
@@ -496,7 +505,7 @@ const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let down=null,hovered=nu
 function pick(e){const r=renderer.domElement.getBoundingClientRect();ptr.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ptr,camera);return ray.intersectObjects(pickables,false)[0]?.object}
 renderer.domElement.addEventListener("pointerdown",e=>{down={x:e.clientX,y:e.clientY}});
 renderer.domElement.addEventListener("pointerup",e=>{if(!down)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y);down=null;if(moved>6)return;
-  if(SOLO)return;const o=pick(e);if(!o)return;const u=o.userData;if(u.type==="office")openOffice(u.id);else if(u.type==="resource")openResource(u.id);else if(u.type==="results")openResults()});
+  if(SOLO)return;const o=pick(e);if(!o)return;const u=o.userData;if(u.type==="office")openOffice(u.id);else if(u.type==="resource")openResource(u.id);else if(u.type==="results")openResults();else if(u.type==="hub")openResourceList()});
 renderer.domElement.addEventListener("pointermove",e=>{if(e.pointerType!=="mouse"||down)return;const o=pick(e);renderer.domElement.style.cursor=o?"pointer":"grab"});
 
 /* ---------------- BUILD ---------------- */
