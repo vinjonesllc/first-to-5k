@@ -131,6 +131,7 @@ window.__errs=[];addEventListener("error",e=>{__errs.push((e.message||"load erro
 setTimeout(()=>{if(document.querySelector("#stage canvas"))return;const d=document.createElement("div");d.style.cssText="position:fixed;inset:80px 16px auto;z-index:50;background:#fff;color:#2b2621;border-radius:12px;padding:16px;font:15px/1.5 system-ui;box-shadow:0 6px 20px #0003";
  d.innerHTML="<b>The 3D office didn't start in this browser.</b><br>Try the newest Chrome or Safari, and make sure hardware acceleration is on.<br><small style='color:#777'>Details for Claude: "+(navigator.userAgent.replace(/[<>&]/g,""))+" | "+(__errs.join(" ; ").replace(/[<>&]/g,"")||"no error")+"</small>";document.body.appendChild(d)},8000);
 </script>
+<script>addEventListener("pageshow",e=>{if(e.persisted)location.reload()});</script>
 <script type="module">
 import * as THREE from "./vendor/three.module.min.js";
 import {OrbitControls} from "./vendor/OrbitControls.js";
@@ -205,6 +206,7 @@ renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 stage.appendChild(renderer.domElement);
+renderer.domElement.addEventListener("webglcontextlost",e=>{e.preventDefault();setTimeout(()=>location.reload(),300)});
 const labelR=new CSS2DRenderer();labelR.setSize(innerWidth,innerHeight);
 Object.assign(labelR.domElement.style,{position:"absolute",top:0,left:0,pointerEvents:"none"});
 stage.appendChild(labelR.domElement);
