@@ -139,7 +139,6 @@ import * as THREE from "./vendor/three.module.min.js";
 import {OrbitControls} from "./vendor/OrbitControls.js";
 import {CSS2DRenderer,CSS2DObject} from "./vendor/CSS2DRenderer.js";
 import {DATA_URL} from "./config.js";
-import {buildTown} from "./town.js?v=3";
 const Q=new URLSearchParams(location.search);
 const SOLO=Q.has("solo")?Math.max(1,Math.min(15,parseInt(Q.get("solo"))||1)):0;
 if(SOLO)document.documentElement.classList.add("solo");
@@ -250,15 +249,15 @@ ground.rotation.x=-Math.PI/2;ground.position.y=-.31;ground.receiveShadow=true;sc
 /* decorative town outside the building (visual only); solo room preview keeps the plain grid */
 let townTick=null;
 if(SOLO){const grid=new THREE.GridHelper(400,100,"#5d9677","#5d9677");grid.position.y=-.3;grid.material.opacity=.5;grid.material.transparent=true;scene.add(grid)}
-else{try{townTick=buildTown(THREE,scene,{lite:SAFARI||MOBILE,fade:.5});scene.fog=new THREE.Fog("#dfe5dc",200,390);
-  ground.material=townTick.fadeMaterial(ground.material.clone())}catch(e){console.warn("Town failed",e);(window.__errs=window.__errs||[]).push("town: "+e.message)}}
+else if(!Q.has("notown")){import("./town.js?v=4").then(({buildTown})=>{try{townTick=buildTown(THREE,scene,{lite:SAFARI||MOBILE,fade:.5});scene.fog=new THREE.Fog(scene.background.getHex(),200,390);
+  ground.material=townTick.fadeMaterial(ground.material.clone());NIGHT=null;applyTheme()}catch(e){townTick=null;console.warn("Town failed",e);window.__errs.push("town: "+e.message)}}).catch(e=>window.__errs.push("town load: "+e.message))}
 
 /* day / night, follows Pacific time (America/Los_Angeles). Night = 6 PM to 6 AM. ?night=1 or ?day=1 to preview. */
 const roomLight=new THREE.PointLight("#ffe2b0",0,80,0);roomLight.position.set(0,14,0);scene.add(roomLight);
 const THEMES={day:{fade:"#ffffff",fadeAmt:.5,bg:"#dfe5dc",sky:"#ffffff",gnd:"#b8b0a0",hemi:1.1,sun:"#fff6e8",sunI:1.6,room:0},
   night:{fade:"#1c2438",fadeAmt:.4,bg:"#141b2b",sky:"#7d8fc0",gnd:"#262a35",hemi:.55,sun:"#a9bbff",sunI:.45,room:.9}};
 let NIGHT=null;
-function pacificHour(){const p=new Intl.DateTimeFormat("en-US",{timeZone:"America/Los_Angeles",hour:"numeric",hourCycle:"h23"}).formatToParts(new Date());return +(p.find(x=>x.type==="hour")||{value:12}).value}
+function pacificHour(){try{const p=new Intl.DateTimeFormat("en-US",{timeZone:"America/Los_Angeles",hour:"numeric",hourCycle:"h23"}).formatToParts(new Date());return +(p.find(x=>x.type==="hour")||{value:12}).value}catch(e){return (new Date().getUTCHours()+16)%24}}
 function applyTheme(){const h=pacificHour();const night=Q.has("night")?true:Q.has("day")?false:(h>=18||h<6);if(night===NIGHT)return;NIGHT=night;const t=THEMES[night?"night":"day"];
   scene.background.set(t.bg);if(scene.fog)scene.fog.color.set(t.bg);document.body.style.background=t.bg;document.documentElement.classList.toggle("night",night);
   hemi.color.set(t.sky);hemi.groundColor.set(t.gnd);hemi.intensity=t.hemi;sun.color.set(t.sun);sun.intensity=t.sunI;roomLight.intensity=t.room;
@@ -571,11 +570,11 @@ addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updat
 const ease=t=>1-Math.pow(1-t,3);let FRAMES=0,LIVE="pending";
 if(Q.has("debug")){const dbg=document.createElement("pre");dbg.style.cssText="position:fixed;left:8px;bottom:60px;z-index:60;background:#fff;color:#111;font:12px/1.4 ui-monospace,monospace;padding:10px;border-radius:8px;max-width:calc(100vw - 16px);white-space:pre-wrap;box-shadow:0 4px 16px #0003";document.body.appendChild(dbg);
   const gl=renderer.getContext();let gpu="?";try{const x=gl.getExtension("WEBGL_debug_renderer_info");gpu=x?gl.getParameter(x.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER)}catch(e){gpu="err "+e.message}
-  setInterval(()=>{dbg.textContent=["Details for Claude","browser: "+navigator.userAgent,"webgl2: "+renderer.capabilities.isWebGL2+"  gpu: "+gpu,"context lost: "+gl.isContextLost(),"canvas: "+renderer.domElement.width+"x"+renderer.domElement.height+"  dpr: "+devicePixelRatio,"frames drawn: "+FRAMES,"live data: "+LIVE+"  offices: "+DATA.length,"errors: "+((window.__errs||[]).join(" ; ")||"none")].join("\n")},1000)}
+  setInterval(()=>{dbg.textContent=["Details for Claude","browser: "+navigator.userAgent,"webgl2: "+renderer.capabilities.isWebGL2+"  gpu: "+gpu,"context lost: "+gl.isContextLost(),"canvas: "+renderer.domElement.width+"x"+renderer.domElement.height+"  dpr: "+devicePixelRatio,"frames drawn: "+FRAMES,"town: "+(townTick?"on":"off")+"  night: "+NIGHT,"live data: "+LIVE+"  offices: "+DATA.length,"errors: "+((window.__errs||[]).join(" ; ")||"none")].join("\n")},1000)}
 renderer.setAnimationLoop(()=>{
   if(focusTween){focusTween.t=Math.min(1,focusTween.t+.025);const k=ease(focusTween.t);camera.position.lerpVectors(focusTween.p0,focusTween.p1,k);controls.target.lerpVectors(focusTween.t0,focusTween.t1,k);if(focusTween.t>=1)focusTween=null}
   const far=camera.position.distanceTo(controls.target)>75;if(far!==document.body.classList.contains('far'))document.body.classList.toggle('far',far);
-  FRAMES++;if(townTick)townTick();controls.update();renderer.render(scene,camera);labelR.render(scene,camera);
+  FRAMES++;if(townTick){try{townTick()}catch(e){window.__errs.push("town tick: "+e.message);townTick=null}}controls.update();renderer.render(scene,camera);labelR.render(scene,camera);
 });
 </script>
 </body>
