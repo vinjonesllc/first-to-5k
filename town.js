@@ -8,9 +8,13 @@ export function buildTown(THREE, scene, opts = {}) {
   const pick = a => a[Math.floor(rnd() * a.length)];
   const town = new THREE.Group(); town.name = "town"; scene.add(town);
   const mats = {};
-  const OP = opts.opacity ?? .5; // MC 2026-12-15: town at 50% opacity
-  const fade = { transparent: OP < 1, opacity: OP };
-  const L = (color, extra) => { const k = color + (extra ? JSON.stringify(extra) : ""); return mats[k] || (mats[k] = new THREE.MeshLambertMaterial({ color, ...fade, ...(extra || {}) })) };
+  /* MC 2026-12-15: town washed out 50% toward a light color (day) so the office stands out.
+     Every town material mixes its final color toward FADE.color by FADE.amt (shared uniforms). */
+  const FADE = { color: { value: new THREE.Color("#ffffff") }, amt: { value: opts.fade ?? .5 } };
+  const faded = m => { m.onBeforeCompile = sh => { sh.uniforms.fadeColor = FADE.color; sh.uniforms.fadeAmt = FADE.amt;
+    sh.fragmentShader = "uniform vec3 fadeColor;\nuniform float fadeAmt;\n" + sh.fragmentShader.replace("#include <fog_fragment>", "gl_FragColor.rgb = mix(gl_FragColor.rgb, fadeColor, fadeAmt);\n#include <fog_fragment>") };
+    m.customProgramCacheKey = () => "townfade"; return m };
+  const L = (color, extra) => { const k = color + (extra ? JSON.stringify(extra) : ""); return mats[k] || (mats[k] = faded(new THREE.MeshLambertMaterial({ color, ...(extra || {}) }))) };
   const tmp = new THREE.Object3D(), col = new THREE.Color();
 
   /* generic instanced batch: push {x,y,z,sx,sy,sz,ry,c} then flush */
@@ -155,7 +159,7 @@ export function buildTown(THREE, scene, opts = {}) {
   for (const [h, list] of Object.entries(byH)) {
     const tex = winTex.clone(); tex.needsUpdate = true; tex.repeat.set(3, Math.max(1, Math.round(h / 3)));
     const gt = glowTex.clone(); gt.needsUpdate = true; gt.repeat.copy(tex.repeat);
-    const wall = new THREE.MeshLambertMaterial({ map: tex, emissiveMap: gt, emissive: "#ffcf7a", emissiveIntensity: 0, ...fade }); wallMats.push(wall);
+    const wall = new THREE.MeshLambertMaterial({ map: tex, emissiveMap: gt, emissive: "#ffcf7a", emissiveIntensity: 0 }); faded(wall); wallMats.push(wall);
     batch(unitBox, [wall, wall, L("#7d7f84"), L("#7d7f84"), wall, wall], list);
     // rooftop boxes (AC units / stair huts)
     batch(unitBox, L("#9a9ca1"), list.filter(() => rnd() < .6).map(t => ({ x: t.x + (rnd() - .5) * t.sx * .4, y: t.y + t.sy, z: t.z + (rnd() - .5) * t.sz * .4, sx: 1.6, sy: 1, sz: 1.6 })));
@@ -198,6 +202,8 @@ export function buildTown(THREE, scene, opts = {}) {
   town.add(body, cab);
 
   let last = performance.now();
+  tick.fadeMaterial = faded;
+  tick.setFade = (color, amt) => { FADE.color.value.set(color); FADE.amt.value = amt };
   tick.setNight = night => { wallMats.forEach(m => m.emissiveIntensity = night ? .9 : 0); bulbMat.emissiveIntensity = night ? 2 : .8 };
   return tick;
   function tick() {

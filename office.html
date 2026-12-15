@@ -139,7 +139,7 @@ import * as THREE from "./vendor/three.module.min.js";
 import {OrbitControls} from "./vendor/OrbitControls.js";
 import {CSS2DRenderer,CSS2DObject} from "./vendor/CSS2DRenderer.js";
 import {DATA_URL} from "./config.js";
-import {buildTown} from "./town.js?v=2";
+import {buildTown} from "./town.js?v=3";
 const Q=new URLSearchParams(location.search);
 const SOLO=Q.has("solo")?Math.max(1,Math.min(15,parseInt(Q.get("solo"))||1)):0;
 if(SOLO)document.documentElement.classList.add("solo");
@@ -250,19 +250,19 @@ ground.rotation.x=-Math.PI/2;ground.position.y=-.31;ground.receiveShadow=true;sc
 /* decorative town outside the building (visual only); solo room preview keeps the plain grid */
 let townTick=null;
 if(SOLO){const grid=new THREE.GridHelper(400,100,"#5d9677","#5d9677");grid.position.y=-.3;grid.material.opacity=.5;grid.material.transparent=true;scene.add(grid)}
-else{try{townTick=buildTown(THREE,scene,{lite:SAFARI||MOBILE,opacity:.5});scene.fog=new THREE.Fog("#dfe5dc",200,390);
-  ground.material=ground.material.clone();Object.assign(ground.material,{transparent:true,opacity:.5,depthWrite:false});ground.renderOrder=-1}catch(e){console.warn("Town failed",e);(window.__errs=window.__errs||[]).push("town: "+e.message)}}
+else{try{townTick=buildTown(THREE,scene,{lite:SAFARI||MOBILE,fade:.5});scene.fog=new THREE.Fog("#dfe5dc",200,390);
+  ground.material=townTick.fadeMaterial(ground.material.clone())}catch(e){console.warn("Town failed",e);(window.__errs=window.__errs||[]).push("town: "+e.message)}}
 
 /* day / night, follows Pacific time (America/Los_Angeles). Night = 6 PM to 6 AM. ?night=1 or ?day=1 to preview. */
 const roomLight=new THREE.PointLight("#ffe2b0",0,80,0);roomLight.position.set(0,14,0);scene.add(roomLight);
-const THEMES={day:{bg:"#dfe5dc",sky:"#ffffff",gnd:"#b8b0a0",hemi:1.1,sun:"#fff6e8",sunI:1.6,room:0},
-  night:{bg:"#141b2b",sky:"#7d8fc0",gnd:"#262a35",hemi:.55,sun:"#a9bbff",sunI:.45,room:.9}};
+const THEMES={day:{fade:"#ffffff",fadeAmt:.5,bg:"#dfe5dc",sky:"#ffffff",gnd:"#b8b0a0",hemi:1.1,sun:"#fff6e8",sunI:1.6,room:0},
+  night:{fade:"#1c2438",fadeAmt:.4,bg:"#141b2b",sky:"#7d8fc0",gnd:"#262a35",hemi:.55,sun:"#a9bbff",sunI:.45,room:.9}};
 let NIGHT=null;
 function pacificHour(){const p=new Intl.DateTimeFormat("en-US",{timeZone:"America/Los_Angeles",hour:"numeric",hourCycle:"h23"}).formatToParts(new Date());return +(p.find(x=>x.type==="hour")||{value:12}).value}
 function applyTheme(){const h=pacificHour();const night=Q.has("night")?true:Q.has("day")?false:(h>=18||h<6);if(night===NIGHT)return;NIGHT=night;const t=THEMES[night?"night":"day"];
   scene.background.set(t.bg);if(scene.fog)scene.fog.color.set(t.bg);document.body.style.background=t.bg;document.documentElement.classList.toggle("night",night);
   hemi.color.set(t.sky);hemi.groundColor.set(t.gnd);hemi.intensity=t.hemi;sun.color.set(t.sun);sun.intensity=t.sunI;roomLight.intensity=t.room;
-  townTick?.setNight?.(night)}
+  townTick?.setNight?.(night);townTick?.setFade?.(t.fade,t.fadeAmt)}
 if(!SOLO){applyTheme();setInterval(applyTheme,60000)}
 box(58.6,.3,46.6,"#f1ede6",0,-.3,0);
 const floor=box(56,.02,44,"#d9d4cc",0,0,0);floor.castShadow=false;
