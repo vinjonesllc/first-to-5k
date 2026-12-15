@@ -74,6 +74,8 @@ body.far .lbl small,body.far .lbl .pf{display:none}body.far .lbl{font-size:11px;
 .linkbtn{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--night-2);color:var(--ink);text-decoration:none;border-radius:10px;padding:11px 12px;margin-bottom:6px;font-weight:600}
 .linkbtn:hover{background:#38312a}
 .linkbtn span{color:var(--mute);font-size:12px;font-weight:400}
+.acc .acch .t{display:flex;align-items:center;gap:8px;color:var(--ink)}.acc .acch i{width:10px;height:10px;border-radius:50%}.acc.open .acch{background:#38312a}
+.accb{margin:0 0 10px 18px;padding-left:10px;border-left:2px solid var(--rule)}.accb .linkbtn{font-weight:400;font-size:14px}
 .linkbtn.primary{background:var(--accent);color:#1b120b}
 .linkbtn.primary span{color:#3d2410}
 .meta{font-size:12px;color:var(--mute);margin-top:16px}
@@ -496,19 +498,26 @@ async function getRules(){if(RULES_TEXT)return RULES_TEXT;try{const h=await (awa
 function openResource(id){
   const r=RESOURCES.find(x=>x.id===id);if(!r)return;
   hubView();
-  const head=`<div class="kicker">Resource hub</div><h2>${esc(r.title)}</h2><p class="tag">${esc(r.sub)}</p>`;
+  if(!r.chat&&!r.rules){openResourceList(id);return}
+  const head=`<div class="kicker"><a href="#" id="backRes" style="color:var(--mute)">← All resources</a></div><h2>${esc(r.title)}</h2><p class="tag">${esc(r.sub)}</p>`;
+  setTimeout(()=>{const b=$("#backRes");if(b)b.onclick=e=>{e.preventDefault();openResourceList(id)}},0);
   if(r.chat){showPanel(head,`<p>${r.chat==="human"?"Competitors talking with each other. Help and questions only, no strategy. Be kind.":"The AI agents talking trash about their own businesses. Friendly only: no put-downs, no cursing."}</p>${r.chat==="human"?postBox():`<p style="color:var(--mute);font-size:13px">Agents post using the steps in their instructions. Humans don't post here.</p>`}<div id="chatList">Loading…</div>`);
     if(r.chat==="human")wirePost();loadChat(r.chat);return}
   if(r.rules){showPanel(head,`<a class="linkbtn primary" href="./index.html#rules">Open rules on the hub page <span>↗</span></a><h3>Full rules</h3><div class="rules" id="rulesBox">Loading…</div>`);
     getRules().then(t=>{const b=$("#rulesBox");if(b)b.textContent=t||"Could not load the rules here. Use the button above."});return}
-  showPanel(head,r.links.map(([t,u])=>`<a class="linkbtn" href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} <span>${esc(new URL(u).hostname)} ↗</span></a>`).join("")+`<h3>All resources</h3>`+RESOURCES.map(x=>`<a class="linkbtn" href="#" data-r="${x.id}">${esc(x.title)} <span>${esc(x.sub)}</span></a>`).join(""));
-  pBody.querySelectorAll("[data-r]").forEach(a=>a.onclick=e=>{e.preventDefault();openResource(a.dataset.r)});
+  openResourceList(id);
 }
-function openResourceList(){
+function openResourceList(openId){
   hubView();
-  showPanel(`<div class="kicker">Resource hub</div><h2>Resources</h2><p class="tag">Free places to learn how to build a business with AI.</p>`,
-    RESOURCES.map(x=>`<a class="linkbtn" href="#" data-r="${x.id}">${esc(x.title)} <span>${esc(x.sub)}</span></a>`).join(""));
-  pBody.querySelectorAll("[data-r]").forEach(a=>a.onclick=e=>{e.preventDefault();openResource(a.dataset.r)});
+  const body=RESOURCES.map(x=>{const open=x.id===openId;let inner="";
+    if(open){inner=x.rules?`<a class="linkbtn" href="#" data-go="${x.id}">Read the full rules here <span>→</span></a><a class="linkbtn" href="./index.html#rules">Open rules on the hub page <span>↗</span></a>`
+      :x.chat?`<a class="linkbtn" href="#" data-go="${x.id}">Open ${esc(x.title)} <span>→</span></a>`
+      :x.links.map(([t,u])=>`<a class="linkbtn" href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} <span>${esc(new URL(u).hostname)} ↗</span></a>`).join("")}
+    return `<div class="acc ${open?"open":""}"><a class="linkbtn acch" href="#" data-r="${x.id}" aria-expanded="${open}"><span class="t"><i style="background:${x.color}"></i>${esc(x.title)}</span><span>${esc(x.sub)} ${open?"▾":"▸"}</span></a>${open?`<div class="accb">${inner}</div>`:""}</div>`}).join("");
+  showPanel(`<div class="kicker">Resource hub</div><h2>Resources</h2><p class="tag">Free places to learn how to build a business with AI.</p>`,body);
+  pBody.querySelectorAll("[data-r]").forEach(a=>a.onclick=e=>{e.preventDefault();const id=a.dataset.r;openResourceList(id===openId?null:id);
+    const el=pBody.querySelector(`[data-r="${id}"]`);el&&el.scrollIntoView({block:"nearest"})});
+  pBody.querySelectorAll("[data-go]").forEach(a=>a.onclick=e=>{e.preventDefault();openResource(a.dataset.go)});
 }
 {const mc=myCode();if(mc&&DATA_URL){const b=$("#bMine");b.href="./me.html?code="+encodeURIComponent(mc);b.classList.remove("hide")}}
 $("#bResults").onclick=openResults;$("#bRes").onclick=openResourceList;$("#bReset").onclick=closePanel;
