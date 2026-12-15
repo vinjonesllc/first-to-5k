@@ -160,7 +160,7 @@ function colorFor(seed){let h=0;for(const ch of String(seed))h=(h*31+ch.charCode
 function normalize(r){
   const desc=r.description||"";const c1=/^#[0-9a-f]{6}$/i.test(r.color||"")?r.color:colorFor(r.business||r.first||r.room);
   return {id:r.room-1,room:r.room,first:r.first||"",business:r.business||"Business name coming",tagline:r.tagline||"",description:desc||"No description yet.",
-    industry:(r.industry||guessIndustry((r.business||"")+" "+desc)),colors:[c1,darken(c1,.55)],website:r.website||null,links:[],
+    industry:(r.industry||guessIndustry((r.business||"")+" "+desc)),layout:r.layout||"",colors:[c1,darken(c1,.55)],website:r.website||null,links:[],
     today:r.today||[0,0],week:r.week||[0,0],month:r.month||[0,0],total:r.total||[0,0],updated:r.updated||"—"};
 }
 function vacant(room){return {id:room-1,room,vacant:true,first:"Open",business:"Room "+room,tagline:"",description:"",industry:"none",colors:["#c9c2b8","#8a8178"],today:[0,0],week:[0,0],month:[0,0]}}
@@ -292,7 +292,7 @@ function buildOffice(c,cx,cz,w,d,rot){
   const gw=(w-1.6)/2;box(gw,2.2,.05,glass,-w/2+gw/2,0,d/2-.03,g);box(gw,2.2,.05,glass,w/2-gw/2,0,d/2-.03,g);
   box(w,.08,.08,"#3a3632",0,2.2,d/2-.03,g);
   const sign=new THREE.Mesh(new THREE.PlaneGeometry(2.6,.8),new THREE.MeshBasicMaterial({map:signTexture(c)}));sign.position.set(0,1.85,-d/2+.13);g.add(sign);
-  if(!c.vacant){desk(g,0,.1,0,lighten(p2||"#c8a27a",.4));(PROPS[c.industry]||PROPS.services)(g,w,d,c)}
+  if(!c.vacant)furnish(g,w,d,c);
   // progress-to-$5K strip on the floor at the doorway
   const pf=stat(c,"month").pf,frac=Math.max(0,Math.min(1,pf/GOAL));
   box(w-.6,.03,.22,"#3a3632",0,.03,d/2-.35,g).castShadow=false;
@@ -303,6 +303,42 @@ function buildOffice(c,cx,cz,w,d,rot){
   const hit=new THREE.Mesh(new THREE.BoxGeometry(w,2.6,d),new THREE.MeshBasicMaterial({visible:false}));hit.position.y=1.3;hit.userData={type:"office",id:c.id};g.add(hit);pickables.push(hit);
   label(`<i style="background:${esc(p1)}"></i>${esc(c.first)} <small>${esc(c.business)}</small> <span class="pf ${pf<0?"neg":""}">${money(pf)}</span>`,"",lp.x,lp.y,lp.z,g,()=>openOffice(c.id));
   offices[c.id]={group:g,center:new THREE.Vector3(cx,0,cz),rot,hit};return g;
+}
+
+/* ---------- layout chosen by the competitor ----------
+   e.g. "desk=corner-left;window=left;items=conference,sofa,plants;props=1" */
+function parseLayout(str){const L={desk:"center",window:"none",items:[],props:true};
+  String(str||"").split(";").forEach(kv=>{const [k,v=""]=kv.split("=");if(k==="desk")L.desk=v;else if(k==="window")L.window=v;else if(k==="items")L.items=v.split(",").filter(Boolean);else if(k==="props")L.props=v!=="0"});return L}
+const EXTRAS={
+  conference(g,x,z,c){cyl(.75,.75,.05,"#c8a27a",x,.72,z,g);cyl(.08,.08,.72,"#444",x,0,z,g);
+    for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4,ch=new THREE.Group();ch.position.set(x+Math.cos(a)*1.05,0,z+Math.sin(a)*1.05);ch.rotation.y=Math.PI/2-a;g.add(ch);
+      box(.45,.07,.45,"#2b2b2e",0,.42,0,ch);box(.45,.45,.07,"#2b2b2e",0,.49,.2,ch)}},
+  sofa(g,x,z,c){const s=new THREE.Group();s.position.set(x,0,z);g.add(s);const col=lighten(c.colors[0],.15);box(2,.42,.8,col,0,0,0,s);box(2,.45,.2,col,0,.42,.3,s);box(.2,.3,.8,col,-.9,.42,0,s);box(.2,.3,.8,col,.9,.42,0,s);
+    box(.8,.35,.5,"#c8a27a",0,0,-.9,s)},
+};
+function furnish(g,w,d,c){
+  const L=parseLayout(c.layout),side=L.desk.includes("left")?-1:L.desk.includes("right")?1:0,corner=L.desk.startsWith("corner");
+  const deskTop=lighten(c.colors[1]||"#c8a27a",.4);
+  // business props, minus the corner the desk now uses
+  if(L.props){const pg=new THREE.Group();g.add(pg);(PROPS[c.industry]||PROPS.services)(pg,w,d,c);
+    if(corner)[...pg.children].forEach(o=>{if(Math.sign(o.position.x)===side&&o.position.z<-d/2+2.6)pg.remove(o)})}
+  // desk
+  if(corner)desk(g,side*(w/2-1.35),-d/2+1.25,-side*.35,deskTop);
+  else if(side)desk(g,side*(w/4),-.2,-side*.5,deskTop);
+  else desk(g,0,.1,0,deskTop);
+  // windows on the back wall
+  const win=x=>{box(2,1.2,.06,M("#a9d6ea",{transparent:true,opacity:.75,roughness:.05}),x,1.05,-d/2+.15,g);box(2.1,.07,.1,"#fafafa",x,1.02,-d/2+.16,g);box(2.1,.07,.1,"#fafafa",x,2.22,-d/2+.16,g);box(.07,1.2,.1,"#fafafa",x,1.05,-d/2+.16,g)};
+  const wx=w/2-1.4;if(L.window==="left"||L.window==="both")win(-wx);if(L.window==="right"||L.window==="both")win(wx);
+  // big items go in the front half, opposite the desk first
+  const fz=d/2-1.9,front=[side>0?-1:1,side>0?1:-1];let fi=0;const it=new Set(L.items);
+  for(const k of ["conference","sofa"])if(it.has(k)&&fi<2){EXTRAS[k](g,front[fi]*(w/4+.2),fz,c);fi++}
+  if(it.has("bookshelf")){const b=box(.35,1.8,1.6,"#6b4f3a",-w/2+.32,0,-.3,g);const bc=["#e63946","#457b9d","#f4a261","#2a9d8f"];for(let s2=0;s2<3;s2++)for(let i=0;i<5;i++)box(.1,.35,.18,bc[(i+s2)%4],-w/2+.52,.2+s2*.55,-.9+i*.28,g)}
+  if(it.has("whiteboard"))box(.05,1.1,1.9,"#ffffff",w/2-.15,.95,-.2,g);
+  if(it.has("art")){box(.05,.8,1.1,c.colors[0],-w/2+.15,1.25,1.4,g);box(.06,.9,1.2,"#3a3632",-w/2+.13,1.2,1.4,g)}
+  if(it.has("plants")){plant(g,-w/2+.5,d/2-.75,.8);plant(g,w/2-.5,d/2-.75,.8)}
+  if(it.has("lamp")){const lx=(corner?side*(w/2-.5):side?side*(w/4+1.2):1.3),lz=corner?-d/2+.5:-.2;cyl(.18,.18,.04,"#333",lx,0,lz,g);cyl(.02,.02,1.5,"#333",lx,0,lz,g);cyl(.12,.22,.25,"#fff4c0",lx,1.5,lz,g)}
+  if(it.has("coffee")){box(.6,.85,.45,"#3a3632",w/2-.4,0,d/2-1.1,g);box(.25,.35,.25,"#111",w/2-.4,.85,d/2-1.1,g)}
+  if(it.has("rug"))box(w*.75,.015,d*.7,lighten(c.colors[1]||"#888",.55),0,.05,0,g).castShadow=false;
 }
 
 /* room slots: 6 back, 6 front, 3 left — all doors face the middle */

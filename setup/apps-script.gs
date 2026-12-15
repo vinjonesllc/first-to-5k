@@ -7,7 +7,7 @@
 var SITE = 'https://vinjonesllc.github.io/first-to-5k/';
 var START = '2027-01-04';            // Day 1 of Month 1
 var ROOMS = 15;
-var COMP_HEAD = ['room','code','private_link','first','business','website','tagline','description','industry','color','updated'];
+var COMP_HEAD = ['room','code','private_link','first','business','website','tagline','description','industry','color','updated','layout'];
 var DAY_HEAD  = ['received','room','date','income_today','expenses_today','month_income','month_expenses','month_net_profit','spent_from_500','cash_on_hand','unconfirmed','milestones'];
 var INDUSTRIES = ['software','ecommerce','education','food','creative','services','health','pets','home','media'];
 var LIMITS = {first:30,business:60,website:200,tagline:100,description:1200,milestones:200};
@@ -44,6 +44,7 @@ function doPost(e) {
 function handle_(p) {
   var out;
   try {
+    ensureHeaders_();
     var a = String(p.action || 'board');
     if (a === 'board') out = board_();
     else if (a === 'me') out = me_(p);
@@ -57,6 +58,11 @@ function handle_(p) {
 }
 
 /* ---------- helpers ---------- */
+function ensureHeaders_() {   // adds columns introduced by newer versions of this script
+  var sh = SpreadsheetApp.getActive().getSheetByName('Competitors'); if (!sh) return;
+  var h = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0];
+  COMP_HEAD.forEach(function (k, i) { if (h[i] !== k && h.indexOf(k) < 0) sh.getRange(1, i + 1).setValue(k); });
+}
 function sheets_() { var ss = SpreadsheetApp.getActive(); return {c: ss.getSheetByName('Competitors'), d: ss.getSheetByName('Daily')}; }
 function rows_(sh) { var v = sh.getDataRange().getValues(); var h = v.shift(); return v.map(function (r, i) { var o = {_row: i + 2}; h.forEach(function (k, j) { o[k] = r[j]; }); return o; }); }
 function tz_() { return Session.getScriptTimeZone(); }
@@ -75,7 +81,7 @@ function findByCode_(code) {
 function addMonths_(ymd, n) { var p = ymd.split('-').map(Number); var d = new Date(Date.UTC(p[0], p[1] - 1 + n, p[2])); return d.toISOString().slice(0, 10); }
 function monthStart_(t) { if (t < START) return null; var m = 0; while (addMonths_(START, m + 1) <= t) m++; return {n: m + 1, start: addMonths_(START, m)}; }
 function weekStart_(t) { var p = t.split('-').map(Number); var d = new Date(Date.UTC(p[0], p[1] - 1, p[2])); var dow = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - dow); return d.toISOString().slice(0, 10); }
-function publicRow_(r) { return {room: r.room, first: r.first, business: r.business, website: r.website, tagline: r.tagline, description: r.description, industry: r.industry, color: r.color, updated: r.updated ? dstr_(r.updated) : ''}; }
+function publicRow_(r) { return {layout: String(r.layout || ''), room: r.room, first: r.first, business: r.business, website: r.website, tagline: r.tagline, description: r.description, industry: r.industry, color: r.color, updated: r.updated ? dstr_(r.updated) : ''}; }
 
 /* ---------- board: public data, no codes ---------- */
 function board_() {
@@ -117,7 +123,8 @@ function update_(p) {
     });
     if (p.industry) { var ind = String(p.industry).toLowerCase().trim(); if (INDUSTRIES.indexOf(ind) < 0) throw new Error('industry must be one of: ' + INDUSTRIES.join(', ')); sh.getRange(r._row, COMP_HEAD.indexOf('industry') + 1).setValue(ind); changed.push('industry'); }
     if (p.color) { var col = String(p.color).trim(); if (!/^#?[0-9a-f]{6}$/i.test(col)) throw new Error('color must look like #1a2b3c'); if (col[0] !== '#') col = '#' + col; sh.getRange(r._row, COMP_HEAD.indexOf('color') + 1).setValue(col); changed.push('color'); }
-    if (!changed.length) throw new Error('Nothing to update. Send at least one of: first, business, website, tagline, description, industry, color.');
+    if (p.layout != null && p.layout !== '') { var lay = String(p.layout).toLowerCase().replace(/\s+/g, ''); if (!/^[a-z0-9=;,\-]{1,200}$/.test(lay)) throw new Error('layout looks wrong. Example: desk=corner-left;window=left;items=conference,plants;props=1'); sh.getRange(r._row, COMP_HEAD.indexOf('layout') + 1).setValue(lay); changed.push('layout'); }
+    if (!changed.length) throw new Error('Nothing to update. Send at least one of: first, business, website, tagline, description, industry, color, layout.');
     sh.getRange(r._row, COMP_HEAD.indexOf('updated') + 1).setValue(new Date());
     return {ok: true, room: r.room, updated: changed};
   } finally { lock.releaseLock(); }
