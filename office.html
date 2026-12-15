@@ -104,7 +104,6 @@ td.pf{font-weight:800;color:var(--good)}td.pf.neg{color:var(--bad)}
 }
 </style>
 <style>.solo .bar,.solo .sample,.solo .help,.solo .panel{display:none!important}.solo body{background:#f1ede6}</style>
-<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
 <div id="stage" aria-label="3D office floor. Drag to look around, scroll or pinch to zoom, click an office to see that business."></div>
@@ -127,8 +126,13 @@ td.pf{font-weight:800;color:var(--good)}td.pf.neg{color:var(--bad)}
   <div class="pb" id="pBody"></div>
 </aside>
 
+<script>
+window.__errs=[];addEventListener("error",e=>{__errs.push((e.message||"load error")+(e.filename?" @ "+e.filename.split("/").pop()+":"+e.lineno:""))},true);
+setTimeout(()=>{if(document.querySelector("#stage canvas"))return;const d=document.createElement("div");d.style.cssText="position:fixed;inset:80px 16px auto;z-index:50;background:#fff;color:#2b2621;border-radius:12px;padding:16px;font:15px/1.5 system-ui;box-shadow:0 6px 20px #0003";
+ d.innerHTML="<b>The 3D office didn't start in this browser.</b><br>Try the newest Chrome or Safari, and make sure hardware acceleration is on.<br><small style='color:#777'>Details for Claude: "+(navigator.userAgent.replace(/[<>&]/g,""))+" | "+(__errs.join(" ; ").replace(/[<>&]/g,"")||"no error")+"</small>";document.body.appendChild(d)},8000);
+</script>
 <script type="module">
-import * as THREE from "three";
+import * as THREE from "./vendor/three.module.min.js";
 import {OrbitControls} from "./vendor/OrbitControls.js";
 import {CSS2DRenderer,CSS2DObject} from "./vendor/CSS2DRenderer.js";
 import {DATA_URL} from "./config.js";
