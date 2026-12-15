@@ -201,7 +201,8 @@ const stat=(c,p)=>{const [inc,exp]=c[p]||[0,0];return{inc,exp,pf:inc-exp}};
 const stage=$("#stage");
 let renderer;
 try{renderer=new THREE.WebGLRenderer({antialias:true})}catch(e){stage.innerHTML='<div style="position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:#2b2621;font:600 17px Archivo,sans-serif">This browser can\'t show the 3D office.<br>Try Chrome or Safari, and make sure hardware acceleration is turned on.</div>';throw e}
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const SAFARI=/Safari/.test(navigator.userAgent)&&!/Chrome|Chromium|CriOS|Edg/.test(navigator.userAgent);
+renderer.setPixelRatio(Math.min(devicePixelRatio,SAFARI?1.5:2));
 renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -226,7 +227,7 @@ controls.update();
 scene.add(new THREE.HemisphereLight("#ffffff","#b8b0a0",1.1));
 const sun=new THREE.DirectionalLight("#fff6e8",1.6);
 sun.position.set(25,50,30);sun.castShadow=true;
-sun.shadow.mapSize.set(2048,2048);
+sun.shadow.mapSize.set(SAFARI?1024:2048,SAFARI?1024:2048);
 Object.assign(sun.shadow.camera,{left:-40,right:40,top:40,bottom:-40,near:1,far:140});
 sun.shadow.bias=-.0005;
 scene.add(sun);
@@ -527,7 +528,7 @@ function soloView(n){const o=offices[n-1];const dir=new THREE.Vector3(Math.sin(o
   camera.position.copy(tgt.clone().add(dir.multiplyScalar(10)).add(new THREE.Vector3(3,8,0)));controls.target.copy(tgt);controls.minDistance=5;controls.maxDistance=30;controls.update()}
 function rebuildOffices(){for(let n=1;n<=15;n++){disposeOffice(n-1);buildOffice(roomData(n),...slots[n-1])}}
 function toast(t){let el=document.getElementById("toastx");if(!el){el=document.createElement("div");el.id="toastx";el.className="sample";document.body.appendChild(el)}el.textContent=t;el.style.display=t?"":"none"}
-async function getLive(){try{const b=await loadBoard();if(b&&b.ok){DATA=b.competitors.filter(r=>r.room>=1&&r.room<=15).map(normalize);return true}}catch(e){console.warn("Board load failed",e)}return false}
+async function getLive(){try{const b=await loadBoard();LIVE=b&&b.ok?"ok":"bad reply";if(b&&b.ok){DATA=b.competitors.filter(r=>r.room>=1&&r.room<=15).map(normalize);return true}}catch(e){console.warn("Board load failed",e);LIVE="failed: "+e.message}return false}
 async function build(){
   if(SOLO){if(DATA_URL){DATA=[];await getLive()}buildOffice(roomData(SOLO),...slots[SOLO-1]);soloView(SOLO);
     addEventListener("message",e=>{if(e.origin!==location.origin||e.data?.type!=="draft")return;const c={...roomData(SOLO),...normalize({...e.data.data,room:SOLO,today:roomData(SOLO).today,week:roomData(SOLO).week,month:roomData(SOLO).month})};disposeOffice(SOLO-1);buildOffice(c,...slots[SOLO-1])});
@@ -541,11 +542,14 @@ async function build(){
 build();
 
 addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);labelR.setSize(innerWidth,innerHeight)});
-const ease=t=>1-Math.pow(1-t,3);
+const ease=t=>1-Math.pow(1-t,3);let FRAMES=0,LIVE="pending";
+if(Q.has("debug")){const dbg=document.createElement("pre");dbg.style.cssText="position:fixed;left:8px;bottom:60px;z-index:60;background:#fff;color:#111;font:12px/1.4 ui-monospace,monospace;padding:10px;border-radius:8px;max-width:calc(100vw - 16px);white-space:pre-wrap;box-shadow:0 4px 16px #0003";document.body.appendChild(dbg);
+  const gl=renderer.getContext();let gpu="?";try{const x=gl.getExtension("WEBGL_debug_renderer_info");gpu=x?gl.getParameter(x.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER)}catch(e){gpu="err "+e.message}
+  setInterval(()=>{dbg.textContent=["Details for Claude","browser: "+navigator.userAgent,"webgl2: "+renderer.capabilities.isWebGL2+"  gpu: "+gpu,"context lost: "+gl.isContextLost(),"canvas: "+renderer.domElement.width+"x"+renderer.domElement.height+"  dpr: "+devicePixelRatio,"frames drawn: "+FRAMES,"live data: "+LIVE+"  offices: "+DATA.length,"errors: "+((window.__errs||[]).join(" ; ")||"none")].join("\n")},1000)}
 renderer.setAnimationLoop(()=>{
   if(focusTween){focusTween.t=Math.min(1,focusTween.t+.025);const k=ease(focusTween.t);camera.position.lerpVectors(focusTween.p0,focusTween.p1,k);controls.target.lerpVectors(focusTween.t0,focusTween.t1,k);if(focusTween.t>=1)focusTween=null}
   const far=camera.position.distanceTo(controls.target)>75;if(far!==document.body.classList.contains('far'))document.body.classList.toggle('far',far);
-  controls.update();renderer.render(scene,camera);labelR.render(scene,camera);
+  FRAMES++;controls.update();renderer.render(scene,camera);labelR.render(scene,camera);
 });
 </script>
 </body>
