@@ -194,7 +194,8 @@ const stat=(c,p)=>{const [inc,exp]=c[p]||[0,0];return{inc,exp,pf:inc-exp}};
 
 /* ---------------- SCENE ---------------- */
 const stage=$("#stage");
-const renderer=new THREE.WebGLRenderer({antialias:true});
+let renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:true})}catch(e){stage.innerHTML='<div style="position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:#2b2621;font:600 17px Archivo,sans-serif">This browser can\'t show the 3D office.<br>Try Chrome or Safari, and make sure hardware acceleration is turned on.</div>';throw e}
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -518,15 +519,20 @@ function roomData(n){return DATA.find(c=>c.room===n)||vacant(n)}
 function disposeOffice(id){const o=offices[id];if(!o)return;o.group.traverse(x=>{if(x.isCSS2DObject)x.element.remove()});scene.remove(o.group);const i=pickables.indexOf(o.hit);if(i>=0)pickables.splice(i,1);delete offices[id]}
 function soloView(n){const o=offices[n-1];const dir=new THREE.Vector3(Math.sin(o.rot),0,Math.cos(o.rot));const tgt=o.center.clone().setY(.6);
   camera.position.copy(tgt.clone().add(dir.multiplyScalar(10)).add(new THREE.Vector3(3,8,0)));controls.target.copy(tgt);controls.minDistance=5;controls.maxDistance=30;controls.update()}
+function rebuildOffices(){for(let n=1;n<=15;n++){disposeOffice(n-1);buildOffice(roomData(n),...slots[n-1])}}
+function toast(t){let el=document.getElementById("toastx");if(!el){el=document.createElement("div");el.id="toastx";el.className="sample";document.body.appendChild(el)}el.textContent=t;el.style.display=t?"":"none"}
+async function getLive(){try{const b=await loadBoard();if(b&&b.ok){DATA=b.competitors.filter(r=>r.room>=1&&r.room<=15).map(normalize);return true}}catch(e){console.warn("Board load failed",e)}return false}
 async function build(){
-  if(DATA_URL){try{const b=await loadBoard();if(b&&b.ok){DATA=b.competitors.filter(r=>r.room>=1&&r.room<=15).map(normalize);document.querySelector(".sample").remove()}}catch(e){console.warn("Board load failed, showing sample",e)}}
-  if(SOLO){buildOffice(roomData(SOLO),...slots[SOLO-1]);soloView(SOLO);
+  if(SOLO){if(DATA_URL){DATA=[];await getLive()}buildOffice(roomData(SOLO),...slots[SOLO-1]);soloView(SOLO);
     addEventListener("message",e=>{if(e.origin!==location.origin||e.data?.type!=="draft")return;const c={...roomData(SOLO),...normalize({...e.data.data,room:SOLO,today:roomData(SOLO).today,week:roomData(SOLO).week,month:roomData(SOLO).month})};disposeOffice(SOLO-1);buildOffice(c,...slots[SOLO-1])});
     parent!==window&&parent.postMessage({type:"solo-ready"},location.origin);return}
+  if(DATA_URL){DATA=[];document.querySelector(".sample")?.remove();toast("Loading offices…")}
   for(let n=1;n<=15;n++)buildOffice(roomData(n),...slots[n-1]);
   buildResources();buildLounge();drawBoard("month");
+  document.fonts?.ready.then(()=>{rebuildOffices();drawBoard(curPeriod)});
+  if(DATA_URL){const ok=await getLive();if(ok){rebuildOffices();drawBoard(curPeriod);toast("")}else toast("Couldn't load the live offices. Refresh the page to try again.")}
 }
-document.fonts?.ready.then(()=>{build()})||build();
+build();
 
 addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);labelR.setSize(innerWidth,innerHeight)});
 const ease=t=>1-Math.pow(1-t,3);
